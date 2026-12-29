@@ -1,0 +1,6 @@
+command: ["streamlit", "run", "app.py"]
+env:
+  - name: GOOGLE_SERVICE_ACCOUNT_JSON
+    valueFrom: google_service_account_json
+  - name: SPREADSHEET_ID
+    valueFrom: spreadsheet_id
