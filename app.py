@@ -79,6 +79,147 @@ def ver_tabla(hoja, filas):
     st.dataframe([dict(zip(nombres, x)) for x in registros])
 
 
+
+
+def normalizar_id(valor):
+    texto = str(valor).strip()
+    if texto.endswith(".0") and texto[:-2].isdigit():
+        return texto[:-2]
+    return texto
+
+
+def buscar_tarea(hoja, tarea_id):
+    filas = leer(hoja)
+    n = FILA_ENCABEZADO.get(hoja, 1)
+
+    if len(filas) < n:
+        raise ValueError(f"{hoja}: sin encabezados")
+
+    encabezados = [
+        str(v).strip() for v in filas[n - 1]
+    ]
+
+    columnas = [
+        i for i, h in enumerate(encabezados)
+        if h.lower() == "tareaid"
+    ]
+
+    if len(columnas) != 1:
+        raise ValueError(
+            f"{hoja}: TareaId ausente o duplicado"
+        )
+
+    indice = columnas[0]
+
+    if hoja == "Data" and indice != 4:
+        raise ValueError(
+            "Data: TareaId debe estar en columna E"
+        )
+
+    resultados = []
+
+    for numero, fila in enumerate(filas[n:], n + 1):
+        if indice >= len(fila):
+            continue
+
+        if normalizar_id(fila[indice]) != tarea_id:
+            continue
+
+        registro = [
+            {
+                "Campo": h or f"Columna {i + 1}",
+                "Valor": fila[i] if i < len(fila) else ""
+            }
+            for i, h in enumerate(encabezados)
+        ]
+
+        resultados.append({
+            "hoja": hoja,
+            "fila": numero,
+            "registro": registro
+        })
+
+    return resultados
+
+
+def consulta_integrada():
+    st.subheader("Consulta integrada T26")
+
+    st.caption(
+        "Vinculacion exacta de Data y AMEF_T26"
+    )
+
+    tarea_id = normalizar_id(
+        st.text_input(
+            "TareaId exacto",
+            value="102671",
+            key="t26_tarea_exacta"
+        )
+    )
+
+    if not st.button(
+        "Consultar tarea",
+        key="t26_consultar"
+    ):
+        return
+
+    if not tarea_id.isdigit():
+        st.warning("Introduce un TareaId numerico.")
+        return
+
+    try:
+        data = buscar_tarea("Data", tarea_id)
+        amef = buscar_tarea("AMEF_T26", tarea_id)
+
+        if len(data) != 1:
+            st.error(
+                f"Data: se esperaba un registro unico. "
+                f"Encontrados: {len(data)}"
+            )
+            return
+
+        c1, c2 = st.columns(2)
+
+        c1.metric("Registros Data", len(data))
+        c2.metric("Registros AMEF", len(amef))
+
+        st.success("TareaId unico en Data")
+
+        for nombre, resultados in [
+            ("Data", data),
+            ("AMEF_T26", amef)
+        ]:
+            st.subheader(nombre)
+
+            if not resultados:
+                st.warning("Sin registros vinculados")
+                continue
+
+            for resultado in resultados:
+                st.caption(
+                    f"Origen: {nombre} | "
+                    f"Fila: {resultado['fila']}"
+                )
+                st.dataframe(resultado["registro"])
+
+        if amef:
+            st.success("Vinculacion encontrada")
+        else:
+            st.warning("Vinculacion FMECA pendiente")
+
+        st.info(
+            "Generacion FMECA con IA: pendiente."
+        )
+
+    except ValueError as e:
+        st.error(str(e))
+
+    except Exception as e:
+        st.error(
+            f"Consulta no completada: "
+            f"{type(e).__name__}"
+        )
+
 st.title("T26 · Aplicación y tablas")
 st.caption("Solo lectura: no escribe en Google Sheets.")
 st.button("Actualizar")
@@ -99,3 +240,7 @@ elif hoja == "Hoja 1":
     ver_simulador(filas)
 else:
     ver_tabla(hoja, filas)
+
+
+st.divider()
+consulta_integrada()
