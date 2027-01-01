@@ -4,3 +4,5 @@ env:
     valueFrom: google_service_account_json
   - name: SPREADSHEET_ID
     valueFrom: spreadsheet_id
+  - name: MODELO_IA
+    valueFrom: model
