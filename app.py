@@ -3,6 +3,9 @@ import os
 from urllib.parse import quote
 
 import streamlit as st
+
+import consulta
+import estudio
 from google.auth.transport.requests import AuthorizedSession
 from google.oauth2 import service_account
 
@@ -79,8 +82,17 @@ def ver_tabla(hoja, filas):
     st.dataframe([dict(zip(nombres, x)) for x in registros])
 
 
+st.set_page_config(page_title="T26 · FMECA", layout="wide")
 st.title("T26 · Aplicación y tablas")
 st.caption("Solo lectura: no escribe en Google Sheets.")
+vista = st.radio("Vista", ["Tablas","Consulta integrada","Lote técnico","Cronómetro","Resultados"],
+                 horizontal=True, disabled="actual" in st.session_state, key="vista_t26")
+if "actual" in st.session_state or vista in ("Lote técnico","Cronómetro","Resultados"):
+    estudio.mostrar(leer, vista)
+    st.stop()
+if vista == "Consulta integrada":
+    consulta.mostrar(leer, FILA_ENCABEZADO)
+    st.stop()
 st.button("Actualizar")
 try:
     hojas = [s["properties"]["title"]
@@ -99,7 +111,5 @@ elif hoja == "Hoja 1":
     ver_simulador(filas)
 else:
     ver_tabla(hoja, filas)
-
-import consulta  # noqa: E402
 
 consulta.mostrar(leer, FILA_ENCABEZADO)
