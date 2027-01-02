@@ -1,6 +1,7 @@
 """Extracción por categoría. La salida técnica se reconstruye desde la fuente."""
 import json
 import re
+import time
 import unicodedata
 
 import requests
@@ -59,11 +60,25 @@ def opciones(evidencia):
             for c, cols in FUENTES.items()}
 
 
+def leer_json(texto):
+    if not isinstance(texto, str):
+        raise ValueError("Respuesta sin texto")
+    return json.loads(texto[texto.find("{"):texto.rfind("}") + 1])
+
+
+def expandir(texto, alias):
+    datos = leer_json(texto)
+    if not isinstance(datos, dict):
+        raise ValueError("Formato FMECA inesperado")
+    return json.dumps({k: [alias.get(x, x) if isinstance(x, str) else x for x in v]
+                       if isinstance(v, list) else v for k, v in datos.items()})
+
+
 def validar(texto, evidencia):
     # Se aceptan claves, no texto libre, aunque el modelo cite una referencia real.
     if not isinstance(texto, str):
         raise ValueError("Respuesta sin texto")
-    datos = json.loads(re.sub(r"^\s*```(?:json)?\s*|\s*```\s*$", "", texto.strip()))
+    datos = leer_json(texto)
     if not isinstance(datos, dict) or not any(k in datos for k in CAMPOS):
         raise ValueError("Formato FMECA inesperado")
     permitidas = opciones(evidencia)
@@ -104,7 +119,11 @@ def llamar(modelo, mensajes):
         cuerpo["model"] = modelo
     else:  # serving endpoint
         url = f"{host}/serving-endpoints/{modelo}/invocations"
-    r = requests.post(url, headers=cfg.authenticate(), json=cuerpo, timeout=120)
+    for espera in (2, 6, None):
+        r = requests.post(url, headers=cfg.authenticate(), json=cuerpo, timeout=120)
+        if r.status_code != 503 or espera is None:
+            break
+        time.sleep(espera)
     r.raise_for_status()
     contenido = r.json()["choices"][0]["message"]["content"]
     if isinstance(contenido, list):
@@ -114,8 +133,12 @@ def llamar(modelo, mensajes):
 
 def generar(modelo, registros):
     evidencia = preparar(registros)
-    payload = {"fuentes_permitidas": opciones(evidencia), "datos": evidencia}
+    corto = {ref: f"e{i}" for i, ref in enumerate(evidencia, 1)}
+    payload = {"fuentes_permitidas": {c: [corto[r] for r in refs]
+                                      for c, refs in opciones(evidencia).items()},
+               "datos": {corto[r]: {"campo": r.split(".", 2)[-1], "valor": v}
+                         for r, v in evidencia.items()}}
     texto = llamar(modelo, [
         {"role": "system", "content": SISTEMA},
-        {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}])
-    return validar(texto, evidencia)
+        {"role": "user", "content": json.dumps(payload, ensure_ascii=False, separators=(",", ":"))}])
+    return validar(expandir(texto, {v: k for k, v in corto.items()}), evidencia)

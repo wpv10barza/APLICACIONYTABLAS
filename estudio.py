@@ -5,6 +5,7 @@ from time import monotonic
 
 import streamlit as st
 
+import amef_v2
 import fmeca_ia as ia
 from evaluacion import referencia_hvac, Reloj, exportar, ficha, muestra, tablas, utc
 from reglas import calcular
@@ -54,7 +55,8 @@ def lote(casos, modelo):
                     fila["Estado"] = "Propuesta sin validar"
                 except Exception as exc:
                     code = getattr(getattr(exc,"response",None),"status_code","")
-                    fila["Estado"] = f"Error {type(exc).__name__} {code}"
+                    motivo = str(exc)[:80] if isinstance(exc, ValueError) else code
+                    fila["Estado"] = f"Error {type(exc).__name__} {motivo}"
                     if code in (400,401,403,404,429) or not isinstance(exc, ValueError):
                         break
                 barra.progress((i+1)/len(sin_consulta), text=f"Tarea {tid}")
@@ -63,6 +65,8 @@ def lote(casos, modelo):
         st.info("IA pendiente")
     if resultados:
         descarga("T26_lote_tecnico", list(resultados.values()))
+        st.download_button("Descargar tabla AMEF v2", amef_v2.exportar(resultados.values()),
+                           "T26_AMEF_v2.csv", "text/csv")
         for tid, fila in resultados.items():
             with st.expander(f"{tid} · {fila['Estado']}"):
                 if "funcion" in fila:

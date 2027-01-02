@@ -9,9 +9,7 @@ def test_id_exacto():
 
 
 def test_descarta_sin_evidencia():
-    texto = ('{"causas": [{"texto": "a", "evidencia": ["k"]},'
-             '{"texto": "b", "evidencia": ["inventada"]},'
-             '{"texto": "c", "evidencia": []}]}')
-    r = validar(texto, {"k": 1})
+    ref = "AMEF_T26.fila2.Causa potencial"
+    r = validar('{"causas": ["%s", "inventada"]}' % ref, {ref: "a"})
     assert [x["texto"] for x in r["causas"]] == ["a"]
     assert r["efectos"] == []
